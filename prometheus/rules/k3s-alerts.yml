@@ -39,13 +39,41 @@ groups:
           description: "Deployment has {{ $labels.deployment }} desired replicas not matching available replicas for over 10 minutes."
 
       - alert: KubeJobFailed
-        expr: kube_job_status_failed{namespace=~"apps|monitoring"} > 0
+        expr: |
+          kube_job_status_failed{namespace=~"apps|monitoring"} > 0
+          # CronJob-owned Jobs are excluded: a failed run keeps its Job object
+          # until ttlSecondsAfterFinished (24h) and re-notified hourly even
+          # after later runs succeeded (2026-12-07: six iptv-auto-switch runs
+          # kept firing ~20h after the fix). CronJobs are covered by
+          # KubeCronJobNotSucceeding below, which resolves on the next success.
+          unless on (namespace, job_name) kube_job_owner{owner_kind="CronJob"}
         for: 0m
         labels:
           severity: warning
         annotations:
           summary: "Job {{ $labels.namespace }}/{{ $labels.job_name }} failed"
-          description: "Job {{ $labels.job_name }} has failed pod(s). Check CronJob {{ $labels.job_name }} logs."
+          description: "Standalone Job {{ $labels.job_name }} has failed pod(s). Check its logs."
+
+      - alert: KubeCronJobNotSucceeding
+        # The most recent scheduled run has not succeeded: the last successful
+        # time is older than the last schedule time. Works for any cadence
+        # (*/10, hourly, daily, daytime-only) without per-job thresholds, and
+        # resolves as soon as a later run succeeds. `for: 30m` covers the time
+        # a healthy run needs to finish after it was scheduled.
+        # A CronJob that has never succeeded has no last_successful_time and
+        # is not covered here.
+        expr: |
+          (
+            kube_cronjob_status_last_schedule_time{namespace=~"apps|monitoring"}
+            - kube_cronjob_status_last_successful_time{namespace=~"apps|monitoring"}
+          ) > 0
+          and on (namespace, cronjob) kube_cronjob_spec_suspend == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} latest run did not succeed"
+          description: "Last success is {{ $value | humanizeDuration }} older than the last scheduled run. Check: kubectl -n {{ $labels.namespace }} get jobs --sort-by=.metadata.creationTimestamp | grep {{ $labels.cronjob }} | tail -3"
 
       - alert: KubeCronJobMissedSchedule
         expr: |
@@ -55,7 +83,7 @@ groups:
           severity: warning
         annotations:
           summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} missed its schedule"
-          description: "CronJob has not run successfully in over 3 hours — check if it's suspended or the controller is stuck."
+          description: "CronJob has not been scheduled in over 25 hours - check if it is suspended or the controller is stuck. Failed runs are covered by KubeCronJobNotSucceeding."
 
       - alert: KubePersistentVolumeClaimNearFull
         expr: |
