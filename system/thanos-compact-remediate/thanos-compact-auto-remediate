@@ -173,7 +173,11 @@ fi
 log "attention needed: $TRIGGER / $REASON"
 
 # --- Identify block and stage from recent logs ---
-RECENT_LOG=$(journalctl -u "$SERVICE" --since "1 hour ago" --no-pager 2>/dev/null)
+# Last N lines of the unit, not a time window: once the unit is `failed`
+# nothing new is logged, so a "1 hour ago" window loses the crash after
+# an hour and every later run falls through to "unidentified" (2026-12-06:
+# the unit sat failed for 22h with the ULID no longer in the window).
+RECENT_LOG=$(journalctl -u "$SERVICE" -n 3000 --no-pager 2>/dev/null)
 
 BLOCK_ID=$(echo "$RECENT_LOG" \
     | grep -oE "downsample block [0-9A-Z]{26}" \
@@ -272,11 +276,23 @@ CREATED_ISO=$(date -d "@${CREATED}" '+%Y-%m-%d %H:%M %Z')
 AGE_H=$(( ( $(date +%s) - CREATED ) / 3600 ))
 DETAILS_SAFE=$(json_safe "${DETAILS_LINE:-$REASON}")
 
+# Ready-to-run commands for the human. Single-line, no double quotes or
+# backslashes: they go into a hand-built JSON string.
+DELETE_DELAY_H=48
+PARENTS_CMD="thanos tools bucket ls --objstore.config-file=${OBJSTORE_CONFIG} -o json | jq -c --arg u ${BLOCK_ID} 'select(.ulid==\$u) | .compaction.parents[].ulid'"
+MARK_CMD="thanos tools bucket mark --objstore.config-file=${OBJSTORE_CONFIG} --marker=${MARKER} --id=${BLOCK_ID} --details='${STAGE} checksum error, marked by hand' && sudo systemctl reset-failed thanos-compact && sudo systemctl start thanos-compact"
+if [ "$AGE_H" -lt "$DELETE_DELAY_H" ]; then
+    ACTION="Block is ${AGE_H}h old, younger than delete-delay (${DELETE_DELAY_H}h): its sources are probably still in R2, so prefer a rebuild (runbook step 0, option 1) over a marker. Sources: ${PARENTS_CMD} . Only if rebuild is not possible: ${MARK_CMD}"
+else
+    ACTION="Block is ${AGE_H}h old, sources are likely purged. If this is the only copy of the range (runbook step 0, option 3): ${MARK_CMD}"
+fi
+ACTION_SAFE=$(json_safe "$ACTION")
+
 log "corrupt block: $BLOCK_ID stage=$STAGE created=$CREATED_ISO age=${AGE_H}h details=$DETAILS_SAFE"
 
 send_alert "ThanosCompactCorruptBlock" "critical" \
     "Block ${BLOCK_ID} fails at ${STAGE} stage" \
-    "Block ${BLOCK_ID} (created ${CREATED_ISO}, ${AGE_H}h ago) fails at ${STAGE}: ${DETAILS_SAFE}. Trigger: ${TRIGGER}. Detection only: nothing was marked or restarted. Setting ${MARKER} stops the crash loop, but then the block range is never downsampled and is deleted by raw retention. Decide per runbook." \
+    "Block ${BLOCK_ID} (created ${CREATED_ISO}, ${AGE_H}h ago) fails at ${STAGE}: ${DETAILS_SAFE}. Trigger: ${TRIGGER}. Detection only: nothing was marked or restarted. Setting ${MARKER} stops the crash loop, but then the block range is never downsampled and is deleted by raw retention. ${ACTION_SAFE}" \
     "corrupt-block"
 
 remember_reported "$KEY"
