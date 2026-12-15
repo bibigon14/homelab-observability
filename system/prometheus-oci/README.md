@@ -122,34 +122,64 @@ its hash on each host so drift is visible.
 
 ## Firewall
 
-Two ports are opened on wg0 for Pi's Thanos Query to reach the OCI
-sidecar gRPC and HTTP metrics:
+`/etc/nftables.conf` whitelists ports on wg0; everything else gets
+`reject with icmp host-prohibited`. Open on wg0:
+
+| Port | Service |
+|------|---------|
+| 9100 | ebpf-observer |
+| 9101 | prometheus-node-exporter (host, since 2026-12-15) |
+| 9102 | traffic-gen |
+| 10901 | Thanos sidecar gRPC (Pi Thanos Query) |
+| 19191 | Thanos sidecar HTTP |
+| 19194 | Thanos compactor HTTP (since 2026-12-15) |
+
+Add a port the same way in the file and the live ruleset:
 
 ```bash
-sudo iptables -I INPUT -i wg0 -p tcp --dport 10901 -j ACCEPT
-sudo iptables -I INPUT -i wg0 -p tcp --dport 19191 -j ACCEPT
-sudo netfilter-persistent save
+sudo sed -i.bak "/dport 19191/{p;s/19191/NEWPORT/}" /etc/nftables.conf
+sudo nft -c -f /etc/nftables.conf
+sudo nft add rule ip filter INPUT position 5 iifname wg0 tcp dport NEWPORT counter accept
 ```
-
-Rules 9100 (ebpf-observer) and 9102 (traffic-gen) already existed.
 
 ## Long-term storage
 
-Replica B does not upload to R2. Until 2026-11-21 it did, with
-`--shipper.upload-compacted` and the Pi's R2 key. Two problems:
+Since 2026-12-15 replica B is the **only writer** to R2 (ADR
+`docs/decisions/2026-12-15-r2-writer-moved-to-oci.md`):
 
-- `upload-compacted` shipped blocks that OCI Prometheus had compacted
-  locally, days after the fact. Those landed in the bucket as a
-  separate, late lineage.
-- The Pi compactor ran with `--deduplication.replica-label=replica`
-  (vertical compaction, one-to-one dedup). Late replica-B blocks made it
-  rebuild already-compacted history, which doubled its memory load on
-  the Pi and produced overlapping blocks.
+- `thanos-sidecar.service` uploads level-1 blocks with
+  `--objstore.config-file=/etc/thanos/objstore.yml` (R2 token
+  `thanos-homelab-oci`, `root:prometheus 0640`). No
+  `--shipper.upload-compacted`.
+- `thanos-compact.service` runs here, `MemoryMax=4G`, data dir
+  `/var/lib/thanos/compact`.
+- The corruption detector (`system/thanos-compact-remediate/`) runs here
+  with `/etc/default/thanos-compact-remediate` setting
+  `BRIDGE_URL=http://10.0.0.1:30119/webhook`.
+- Prometheus runs with `--storage.tsdb.delay-compact-file.path`. If the
+  sidecar stops uploading, local compaction stops too: from 2026-11-21 to
+  12-15 (sidecar had no objstore) 180 level-1 blocks piled up.
 
-Fix: no objstore on this sidecar (`/etc/thanos/objstore.yml` removed
-from the VM), no replica-label dedup on the compactor. HA for live
-queries is unchanged; long-term history comes from replica A only.
-See `docs/postmortems/2026-11-21-thanos-silent-block-corruption.md`.
+History: until 2026-11-21 this sidecar uploaded with
+`--shipper.upload-compacted`, which shipped locally compacted blocks days
+late and made the Pi compactor rebuild history across two lineages; from
+11-21 to 12-15 it did not upload at all.
+
+## Host node_exporter
+
+`prometheus-node-exporter` (Ubuntu package) listens on `10.0.0.4:9101`
+because `:9100` belongs to ebpf-observer. Config:
+`prometheus-node-exporter.default` -> `/etc/default/prometheus-node-exporter`.
+Install with the config in place first, so the service never tries :9100:
+
+```bash
+sudo install -m 644 prometheus-node-exporter.default /etc/default/prometheus-node-exporter
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+  -o Dpkg::Options::=--force-confold prometheus-node-exporter
+```
+
+It provides the systemd collector (`ThanosCompactFailed`) and the textfile
+collector (`/var/lib/prometheus/node-exporter`, detector metrics).
 
 ## Known gaps
 

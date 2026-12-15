@@ -1,0 +1,7 @@
+# /etc/default/prometheus-node-exporter on the OCI host.
+# :9100 is taken by ebpf-observer, so listen on the wg0 address :9101.
+# systemd collector: ThanosCompactFailed reads node_systemd_unit_state for
+# thanos-compact.service, which runs here since 2026-12-15.
+# textfile collector (Debian default dir /var/lib/prometheus/node-exporter):
+# the thanos-compact corruption detector writes its run metrics there.
+ARGS="--web.listen-address=10.0.0.4:9101 --collector.systemd --collector.systemd.unit-include=(thanos-.*|prometheus|k3s|wg-quick@wg0)\.service"

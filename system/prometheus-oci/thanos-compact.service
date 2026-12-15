@@ -1,0 +1,44 @@
+[Unit]
+StartLimitIntervalSec=600
+StartLimitBurst=5
+Description=Thanos Compactor (OCI arm64, sole R2 compactor since 2026-12-15)
+Documentation=https://thanos.io/tip/components/compact.md/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Moved here from the Pi on 2026-12-15: the Pi 5 corrupts data in memory
+# (see docs/postmortems/2026-11-21-thanos-silent-block-corruption.md), and
+# the compactor rewrites every block it touches. Exactly ONE compactor may
+# run against the bucket - the Pi unit must stay disabled.
+#
+# No --deduplication.replica-label: replica a and b are kept as separate
+# streams; Thanos Query deduplicates at read time.
+# raw retention 30d: raw must outlive the time a block needs to reach
+# downsampling, with margin for a stalled compactor.
+#
+# Memory is capped so a runaway compaction cannot OOM Prometheus on this
+# 11Gi VM. A 14d replica-b group is ~4G on disk; the data dir needs about
+# twice that free.
+TimeoutStopSec=300
+User=prometheus
+Group=prometheus
+MemoryHigh=3G
+MemoryMax=4G
+ExecStart=/opt/thanos/thanos compact \
+  --data-dir=/var/lib/thanos/compact \
+  --objstore.config-file=/etc/thanos/objstore.yml \
+  --http-address=0.0.0.0:19194 \
+  --wait \
+  --wait-interval=1h \
+  --compact.cleanup-interval=1h \
+  --compact.progress-interval=1h \
+  --block-viewer.global.sync-block-interval=1h \
+  --retention.resolution-raw=30d \
+  --retention.resolution-5m=60d \
+  --retention.resolution-1h=90d
+Restart=on-failure
+RestartSec=60s
+
+[Install]
+WantedBy=multi-user.target

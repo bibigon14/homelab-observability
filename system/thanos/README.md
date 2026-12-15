@@ -18,10 +18,10 @@ binary but run different subcommands.
 
 | Unit | Port(s) | Purpose |
 |------|---------|---------|
-| `thanos-sidecar` | 19191 http, 10901 gRPC | Ships 2h blocks from Prometheus to R2 |
+| `thanos-sidecar` | 19191 http, 10901 gRPC | Live query of Pi Prometheus. Uploads to R2 until 2026-12-15 only |
 | `thanos-store` | 19192 http, 10905 gRPC | Serves historical blocks from R2 to Query |
 | `thanos-query` | 19193 http | Federated query across sidecar + store |
-| `thanos-compact` | 19194 http | Background compaction and downsampling in R2 |
+| `thanos-compact` | 19194 http | **RETIRED on the Pi 2026-12-15**, runs on OCI (`../prometheus-oci/`) |
 
 Prometheus scrape config includes all four - see `../../prometheus/prometheus.yml`.
 
@@ -97,3 +97,7 @@ to start. See `../../prometheus/README.md` for details.
 - 2026-06-24: initial install, Thanos 0.41.0
 - 2026-09-06: upgraded 0.41 -> 0.42.4. Required Prometheus
   `delay-compact-file.path` switch from relative to absolute.
+- 2026-12-15: R2 writes moved to OCI (the Pi corrupts data in memory).
+  Pi sidecar is live-query only, Pi compactor disabled, Pi Prometheus no
+  longer uses `delay-compact-file`. See
+  `../../docs/decisions/2026-12-15-r2-writer-moved-to-oci.md`.

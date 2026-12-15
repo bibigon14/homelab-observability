@@ -5,11 +5,14 @@ After=prometheus.service
 Requires=prometheus.service
 
 [Service]
-# Live-query only since 2026-11-21: no --objstore.config-file, so nothing
-# is uploaded to R2. Long-term storage comes from replica A (Pi) alone.
-# Previously this sidecar also uploaded with --shipper.upload-compacted,
-# which pushed locally compacted level-2 blocks days late and made the
-# Pi compactor rebuild history across two lineages.
+# Uploads to R2 again since 2026-12-15, now as the primary writer: the Pi
+# corrupts blocks in memory, so long-term storage moved to this replica.
+# Only level-1 blocks are shipped (no --shipper.upload-compacted): in
+# 2026-11 that flag pushed locally compacted level-2 blocks days late and
+# made the compactor rebuild history across two lineages.
+# Prometheus here runs with --storage.tsdb.delay-compact-file.path pointing
+# at thanos.shipper.json, so if this sidecar stops uploading, local
+# compaction stops too (that happened 2026-11-21..12-15: 180 level-1 blocks).
 User=prometheus
 Group=prometheus
 ExecStart=/opt/thanos/thanos sidecar \
@@ -17,6 +20,7 @@ ExecStart=/opt/thanos/thanos sidecar \
   --prometheus.url=http://localhost:9090 \
   --http-address=0.0.0.0:19191 \
   --grpc-address=0.0.0.0:10901 \
+  --objstore.config-file=/etc/thanos/objstore.yml \
   --log.level=info
 
 Restart=on-failure

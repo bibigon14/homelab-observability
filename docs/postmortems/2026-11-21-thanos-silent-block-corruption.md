@@ -209,9 +209,13 @@ object did not change after upload.
 - [x] **Watch the next two weeks.** Failed on day 5, see Update 2026-11-26. Success: `thanos_compact_downsample_total{resolution="0"}`
   grows, `downsample_failures_total` stays 0, no `ThanosCompactCorruptBlock`,
   no WAL corruption in Prometheus.
-- [ ] If corruption returns: disable zram (`/etc/rpi/swap.conf`), then a
-  long `stressapptest -M 5000` with the stack stopped. If that fails,
-  move compactor and Prometheus off the Pi.
+- [x] Corruption returned (2026-11-26, 12-04, 12-12). Compactor, sidecar
+  upload and the detector moved to OCI on 2026-12-15, see
+  `../decisions/2026-12-15-r2-writer-moved-to-oci.md`.
+- [ ] Pi hardware: disable zram (`/etc/rpi/swap.conf`), then a long
+  `stressapptest -M 5000` with the stack stopped.
+- [ ] Add a compactor crash-loop alert (2026-12-04 crash loop ran
+  silently: `NRestarts=1482`, never hit StartLimit).
 - [x] Install rules from the repo instead of hand-copied files:
   `make deploy-rules` deploys `prometheus/rules/` to both replicas
   (2026-11-23, after a stale OCI copy kept `KubePodNotReady` firing).
@@ -250,6 +254,24 @@ long-term metrics until the cause is found. Next: move R2 writes
 (sidecar upload, compactor) to the OCI replica; run the zram / long
 memory test on the Pi separately.
 
+## Update 2026-12-15: R2 writes moved to OCI
+
+- 2026-12-04: compactor-written block `01M8X8RS` (level 4, 11-26..12-02)
+  failed downsampling. Its sources were already deleted, so it was marked
+  `no-downsample`; the compactor had been crash-looping silently
+  (`NRestarts=1482`) because every restart took longer than the
+  StartLimit window.
+- 2026-12-12: halt on sidecar-uploaded `01M9PEKZ` (`checksum mismatch`).
+  Marked `no-compact`; compactor and detector on the Pi stopped and
+  disabled.
+- 2026-12-15: cutover. OCI sidecar uploads (own R2 token), compactor and
+  detector run on OCI, Pi sidecar is live-query only. Details and
+  rollback in `../decisions/2026-12-15-r2-writer-moved-to-oci.md`.
+- Found during cutover: OCI Prometheus had not compacted anything since
+  11-21 because of `delay-compact-file` with a dead shipper. The upside:
+  180 untouched level-1 blocks of replica b covering 11-30..12-15 were
+  uploaded, a clean copy of the window where replica a is damaged.
+
 ## Lessons
 
 1. A checksum error is evidence of corruption until proven otherwise.
@@ -258,3 +280,5 @@ memory test on the Pi separately.
 3. Track the rate, not the incident. Four per month and seventeen per
    month look the same one alert at a time.
 4. Check that a config change took effect, not just that the file exists.
+5. A flag that couples two processes (`delay-compact-file`) must move with
+   the process it depends on. Turning off one side silently stops the other.

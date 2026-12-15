@@ -54,6 +54,12 @@ State written by the script at runtime, not tracked by git:
 
 ## Install
 
+> Since 2026-12-15 this runs on the OCI VM next to the compactor, not on
+> the Pi. OCI needs `/etc/default/thanos-compact-remediate` with
+> `BRIDGE_URL=http://10.0.0.1:30119/webhook` (the bridge lives on the Pi,
+> reached over wg0). `TEXTFILE_PATH` can be overridden the same way.
+> Then `sudo bash install.sh` from a copy of this directory.
+
 Prerequisites on the target host:
 
 - `thanos-compact.service` already running under systemd
