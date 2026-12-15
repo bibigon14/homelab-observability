@@ -1,7 +1,13 @@
 # Thanos Compact Runbook
 
-Operational reference for the `thanos-compact.service` running on `homebridge`
-(Raspberry Pi 5) against Cloudflare R2 bucket `homelab-thanos`.
+Operational reference for the `thanos-compact.service` against Cloudflare
+R2 bucket `homelab-thanos`.
+
+> **Since 2026-12-15 the compactor and its detector run on the OCI VM
+> (`ssh -i ~/.ssh/id_ed25519_oracle ubuntu@163.192.1.153`), not on the Pi.**
+> Binary there is `/opt/thanos/thanos`. Commands below that say "Pi" or
+> `/usr/local/bin/thanos` apply to the OCI host. See
+> `../decisions/2026-12-15-r2-writer-moved-to-oci.md`.
 
 Covers three known failure modes, the corruption detector that reports
 them, and the manual recovery procedure.
@@ -24,7 +30,7 @@ If `thanos-compact` is broken:
 
 ## Context
 
-- `thanos-compact` runs bare-metal under systemd on the Pi 5, not in k3s.
+- `thanos-compact` runs bare-metal under systemd on the OCI VM (on the Pi 5 until 2026-12-15), not in k3s.
   It has no HA sibling; when it is down, no compaction and no downsampling
   happens until it recovers.
 - Object store is Cloudflare R2; config at `/etc/thanos/objstore.yml`.

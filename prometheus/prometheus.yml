@@ -69,6 +69,12 @@ scrape_configs:
       - targets: ['localhost:9100']
         labels:
           instance: "Raspberry Pi 5"
+      # OCI host node_exporter (since 2026-12-15): systemd + textfile
+      # collectors for the compactor and its detector. :9100 there is
+      # taken by ebpf-observer.
+      - targets: ['10.0.0.4:9101']
+        labels:
+          instance: "oci-sanjose"
 
   - job_name: 'pihole'
     static_configs:
@@ -143,8 +149,9 @@ scrape_configs:
       - targets: ['localhost:19193']
 
   - job_name: 'thanos-compact'
+    # Compactor runs on OCI since 2026-12-15 (Pi corrupts blocks in memory).
     static_configs:
-      - targets: ['localhost:19194'] 
+      - targets: ['10.0.0.4:19194']
 
   - job_name: 'blackbox-dns-homelab'
     metrics_path: /probe

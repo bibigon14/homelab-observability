@@ -29,7 +29,17 @@ groups:
         annotations:
           summary: "Thanos Compactor target unreachable"
           runbook_url: "https://github.com/bibigon14/homelab-observability/blob/main/docs/runbooks/thanos-compact.md#alert-thanoscompactdown"
-          description: "Prometheus cannot scrape thanos-compact on localhost:19194 for over 10 minutes."
+          description: "Prometheus cannot scrape thanos-compact on 10.0.0.4:19194 (OCI, over wg0) for over 10 minutes."
+
+      - alert: ThanosCompactCrashLooping
+        expr: changes(process_start_time_seconds{job="thanos-compact"}[1h]) > 3
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "thanos-compact restarted {{ $value }} times in the last hour"
+          runbook_url: "https://github.com/bibigon14/homelab-observability/blob/main/docs/runbooks/thanos-compact.md#manual-recovery"
+          description: "thanos-compact keeps restarting without reaching the systemd StartLimit (each run lasts longer than the limit window), so ThanosCompactFailed never fires. On 2026-12-04 this ran unnoticed for days with NRestarts=1482. Check journalctl -u thanos-compact on OCI for the failing block."
 
       - alert: ThanosSidecarDown
         expr: up{job="thanos-sidecar"} == 0

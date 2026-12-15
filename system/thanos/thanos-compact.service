@@ -5,6 +5,8 @@ Description=Thanos Compactor
 After=network-online.target
 
 [Service]
+# RETIRED 2026-12-15: disabled on the Pi, the compactor now runs on OCI
+# (system/prometheus-oci/thanos-compact.service). Never enable both.
 # raw retention 30d (was 15d until 2026-11-21): raw must outlive the time a
 # block needs to reach downsampling, with margin for a stalled compactor.
 # No --deduplication.replica-label: only replica A uploads to R2.

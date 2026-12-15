@@ -67,6 +67,12 @@ scrape_configs:
     - 10.0.0.1:9100
     labels:
       instance: Raspberry Pi 5
+  # OCI host node_exporter (since 2026-12-15): systemd + textfile
+  # collectors for the compactor and its detector. :9100 is ebpf-observer.
+  - targets:
+    - 10.0.0.4:9101
+    labels:
+      instance: oci-sanjose
 - job_name: pihole
   static_configs:
   - targets:
@@ -186,15 +192,11 @@ scrape_configs:
     target_label: instance
     replacement: localhost:${1}
 - job_name: thanos-compact
+  # Compactor runs on OCI since 2026-12-15. Both replicas scrape the wg0
+  # address so the instance label is identical on a and b.
   static_configs:
   - targets:
-    - 10.0.0.1:19194
-  relabel_configs:
-  - source_labels:
-    - __address__
-    regex: 10\.0\.0\.1:(.+)
-    target_label: instance
-    replacement: localhost:${1}
+    - 10.0.0.4:19194
 - job_name: blackbox-dns-homelab
   metrics_path: /probe
   params:

@@ -6,8 +6,11 @@ Documentation=https://github.com/bibigon14/homelab-observability/blob/main/docs/
 Type=oneshot
 ExecStart=/usr/local/bin/thanos-compact-auto-remediate
 User=root
+# Per-host overrides (BRIDGE_URL, TEXTFILE_PATH); optional.
+EnvironmentFile=-/etc/default/thanos-compact-remediate
+StateDirectory=thanos-remediate
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/var/lib/thanos-remediate /var/lib/prometheus/node-exporter
+ReadWritePaths=-/var/lib/prometheus/node-exporter
 ProtectHome=true
 PrivateTmp=true

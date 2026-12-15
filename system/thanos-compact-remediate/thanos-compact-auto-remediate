@@ -25,9 +25,12 @@ SERVICE="thanos-compact.service"
 METRICS_URL="http://localhost:19194/metrics"
 OBJSTORE_CONFIG="/etc/thanos/objstore.yml"
 STATE_DIR="/var/lib/thanos-remediate"
-BRIDGE_URL="http://localhost:30119/webhook"
+# BRIDGE_URL and TEXTFILE_PATH can be overridden per host via
+# /etc/default/thanos-compact-remediate (EnvironmentFile in the unit).
+# On OCI the bridge lives on the Pi: BRIDGE_URL=http://10.0.0.1:30119/webhook
+BRIDGE_URL="${BRIDGE_URL:-http://localhost:30119/webhook}"
 DEDUP_SECONDS=86400
-TEXTFILE_PATH="/var/lib/prometheus/node-exporter/thanos-remediate.prom"
+TEXTFILE_PATH="${TEXTFILE_PATH:-/var/lib/prometheus/node-exporter/thanos-remediate.prom}"
 RUNBOOK_BASE="https://github.com/bibigon14/homelab-observability/blob/main/docs/runbooks/thanos-compact.md"
 
 mkdir -p "$STATE_DIR"
