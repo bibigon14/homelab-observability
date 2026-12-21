@@ -9,10 +9,12 @@ groups:
         annotations:
           summary: "Prometheus WAL checkpoint creation failing"
           description: |
-            Upstream bug prometheus/prometheus#16074 - checkpoint fails with
-            checksum mismatch or non-zero byte in padded page. Daily restart
-            timer masks it by clearing WAL, this alert catches recurrence
-            between restarts. Value: {{ $value }} failures in the last hour.
+            Checkpoint creation failed {{ $value }} times in the last hour
+            (checksum mismatch / non-zero byte in padded page, upstream
+            prometheus/prometheus#16074, and on the Pi also in-memory
+            corruption). While it fails the WAL is never truncated and grows;
+            a restart replays it and drops every segment after the corrupt
+            one. Replica b on OCI covers that window.
           runbook_url: "https://github.com/bibigon14/homelab-observability/tree/main/system/prometheus-daily-restart"
 
       - alert: PrometheusWALGrowthHigh
@@ -23,18 +25,11 @@ groups:
         annotations:
           summary: "Prometheus WAL exceeds 5GB"
           description: |
-            WAL size {{ $value | humanize1024 }}B. Daily restart should cap
-            at ~3GB - if this fires, restart timer may have failed or WAL
-            growth rate spiked. Check prometheus-daily-restart.timer status.
-
-      - alert: PrometheusDailyRestartMissed
-        expr: time() - prometheus_start_time_seconds > 30 * 3600
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Prometheus not restarted in 30h"
-          description: |
-            Uptime {{ $value | humanizeDuration }}. Daily restart timer runs
-            at 04:00-04:15, if uptime exceeds 30h the timer likely failed.
-            Check: systemctl list-timers prometheus-daily-restart.timer
+            WAL size {{ $value | humanize1024 }}B. A healthy WAL stays near
+            2-3 checkpoints worth (~2-3GB). Growth past 5GB means checkpoints
+            are failing (see PrometheusCheckpointFailing) and the WAL is not
+            truncated. The daily restart timer is disabled on purpose since
+            2026-11-26 (it turned latent WAL corruption into nightly data
+            loss). Check: journalctl -u prometheus | grep -i checkpoint.
+            A manual restart resets the WAL but drops segments after the
+            corrupt one; replica b covers them.
