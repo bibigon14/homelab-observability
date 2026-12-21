@@ -69,14 +69,20 @@ groups:
           description: "Prometheus cannot scrape thanos-query for over 5 minutes - Grafana's Thanos datasource will fail."
 
       - alert: ThanosCompactDownsampleBacklog
-        expr: max(thanos_compact_todo_downsample_blocks) > 0
+        # The gauge also counts blocks carrying no-downsample-mark.json, which
+        # the downsampler skips on purpose. Subtract them so the alert means
+        # "downsample is failing", not "a block was marked by hand".
+        expr: |
+          max(thanos_compact_todo_downsample_blocks)
+            - max(thanos_blocks_meta_synced{job="thanos-compact", state="marked-for-no-downsample"})
+            > 0
         for: 6h
         labels:
           severity: warning
         annotations:
           summary: "{{ $value }} raw blocks have no 5m downsample for 6h+"
           runbook_url: "https://github.com/bibigon14/homelab-observability/blob/main/docs/runbooks/thanos-compact.md#downsample-backlog"
-          description: "Raw blocks old enough for 5m downsampling still have none. Either downsample keeps failing or the blocks carry no-downsample-mark.json (the gauge ignores markers). Unless fixed, these ranges are deleted at raw retention (30d) with no 5m/1h copy - this is how October 2026 was lost."
+          description: "Raw blocks old enough for 5m downsampling still have none, not counting blocks marked no-downsample. Downsample keeps failing on them - check journalctl -u thanos-compact on OCI. Unless fixed, these ranges are deleted at raw retention (30d) with no 5m/1h copy - this is how October 2026 was lost."
 
       - alert: ThanosCompactAutoRemediateStale
         expr: time() - thanos_compact_auto_remediate_last_run_timestamp_seconds > 600
