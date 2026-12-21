@@ -212,8 +212,8 @@ object did not change after upload.
 - [x] Corruption returned (2026-11-26, 12-04, 12-12). Compactor, sidecar
   upload and the detector moved to OCI on 2026-12-15, see
   `../decisions/2026-12-15-r2-writer-moved-to-oci.md`.
-- [ ] Pi hardware: disable zram (`/etc/rpi/swap.conf`), then a long
-  `stressapptest -M 5000` with the stack stopped.
+- [ ] Pi hardware: run `scripts/pi-hwtest.sh` overnight (RAM without
+  zram, NVMe write/read-back, RAM with zram under pressure).
 - [ ] Add a compactor crash-loop alert (2026-12-04 crash loop ran
   silently: `NRestarts=1482`, never hit StartLimit).
 - [x] Install rules from the repo instead of hand-copied files:
@@ -271,6 +271,40 @@ memory test on the Pi separately.
   11-21 because of `delay-compact-file` with a dead shipper. The upside:
   180 untouched level-1 blocks of replica b covering 11-30..12-15 were
   uploaded, a clean copy of the window where replica a is damaged.
+
+## Update 2026-12-20: a WAL repair wrote fresh corruption
+
+The cleanest evidence so far, because no external system is involved:
+
+1. 2026-12-15 15:29:19, Prometheus restart on the Pi (cutover step).
+   WAL replay read segment `00000347` from offset 0 and failed at
+   `80625866` with `unexpected checksum 56165cb7, expected 9141c1c6`.
+   Everything before that offset, including the page at `34406400`, was
+   read and checksummed without error.
+2. Prometheus repaired the WAL: deleted every newer segment and rewrote
+   `00000347` with the records it had just read (new file 80642048 bytes,
+   mtime 15:29:20).
+3. 2026-12-15 17:00, first checkpoint after the restart, and every 2h
+   since: `corruption in segment 00000347 at 34406400: unexpected non-zero
+   byte in padded page`. The WAL is never truncated and reached 6.6G by
+   12-20 (`PrometheusWALGrowthHigh`).
+4. The page reads the same with and without page cache
+   (`drop_caches`, identical sha256), so the bad bytes are on disk: they
+   were written that way during the rewrite.
+
+So records that were verified in memory were written back corrupt by the
+same process seconds later. The error text matches upstream
+prometheus/prometheus#16074, but replica b on OCI runs the same version
+on the same targets with the same restarts and its WAL stays at ~300M with
+no checkpoint failures.
+
+Consequences: on the Pi a restart does not fix the WAL, the repair can
+create new corruption. The WAL is left to grow (disk has room, head
+blocks are still persisted) until the hardware test.
+
+Next: overnight `scripts/pi-hwtest.sh` - RAM with zram off, NVMe write
+path with read-back after `drop_caches`, then RAM with zram under
+pressure. The result decides whether the board, the NVMe or zram goes.
 
 ## Lessons
 
