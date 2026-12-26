@@ -1,12 +1,42 @@
 # ADR: Move R2 writes (sidecar upload, compactor) from the Pi to OCI
 
-- Status: Accepted
+- Status: Accepted, context amended 2026-12-26 (see Amendment)
 - Date: 2026-12-15
 - Deciders: Dmitry
 - Relates to:
   - `2026-09-25-ha-prometheus-oci-replica.md` (replica b on OCI)
   - `../postmortems/2026-11-21-thanos-silent-block-corruption.md`
-    (root cause: the Pi 5 corrupts data in memory)
+    (root cause as understood then: the Pi 5 corrupts data in memory)
+  - `../postmortems/2026-12-26-nvme-sgl-stale-reads.md`
+    (actual root cause)
+
+## Amendment 2026-12-26
+
+The reason given below is wrong. The Pi hardware is not faulty. Kernel
+6.18.29 returned stale data on cached NVMe reads
+([raspberrypi/linux#7496](https://github.com/raspberrypi/linux/issues/7496)),
+and `nvme.sgl_threshold=0` stops it: 0 corrupted reads in 670, against 36%
+before, on the same kernel and files.
+
+**The decision stands.** OCI stays the only writer to R2:
+
+- It works, and moving back is a second cutover with its own risk.
+- The Pi has only just started running with the workaround, and one case
+  of bad bytes on disk is still unexplained (open question 1 in the
+  postmortem).
+
+What changes:
+
+- "Every byte written to R2 by the Pi is suspect" applies to data written
+  before 2026-12-26, not to the host in general.
+- Rollback step 3 is no longer blocked by a hardware question. It now
+  depends on the Pi running without checksum errors on a kernel that has
+  the upstream fix.
+- The single-replica history and the dependency on one always-free VM,
+  listed under risks, are no longer the price of avoiding bad hardware.
+  They are worth weighing again after the kernel upgrade.
+
+The original text is kept below unchanged.
 
 ## Context
 

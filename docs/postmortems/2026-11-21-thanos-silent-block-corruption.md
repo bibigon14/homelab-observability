@@ -1,5 +1,10 @@
 # Postmortem: Silent Thanos block corruption, hidden by auto-remediation
 
+> **Root cause corrected 2026-12-26.** The Pi hardware is not faulty. A
+> 6.18 kernel bug returned stale data on cached NVMe reads. See
+> [`2026-12-26-nvme-sgl-stale-reads.md`](2026-12-26-nvme-sgl-stale-reads.md).
+> The text below is kept as written at the time.
+
 - **Date:** 2026-11-18 to 2026-11-21 (investigation); corruption active
   since at least 2026-08-04
 - **Duration:** ~3.5 months of silent impact; ~40 hours of hands-on
