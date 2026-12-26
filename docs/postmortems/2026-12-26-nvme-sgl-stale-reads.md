@@ -212,7 +212,15 @@ side of that trade.
 4. **Search for the signature, not the application error.** "Checksum
    mismatch" leads to Prometheus and Thanos issues. "Stale cached NVMe
    reads on a Pi 5" leads to the bug.
-5. **A big improvement is not a fix.** The 4K kernel cut errors by about
+5. **Search known issues as soon as the hardware model and kernel version
+   are known.** By 20:15 on 12-25 the kernel (6.18.29), the SSD model and
+   the symptom (whole chunks wrong on cached reads, clean with direct I/O)
+   were all known. The upstream issue names the same board, SSD and kernel
+   series and was filed in July. The search happened about 16 hours
+   later, after two more experiments, an overnight run and an extra
+   reboot. Experiments are for confirming a match or for when there is
+   none.
+6. **A big improvement is not a fix.** The 4K kernel cut errors by about
    25 times. Stopping there would have hidden the cause again.
 
 ## Appendix: read test
