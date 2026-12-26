@@ -118,6 +118,10 @@ can produce two of them; the third is a downstream effect.
 > six months out of date and was updated on 2026-11-21. See
 > [`docs/postmortems/2026-11-21-thanos-silent-block-corruption.md`](../postmortems/2026-11-21-thanos-silent-block-corruption.md).
 >
+> **Update 2026-12-26:** the host part was right, the memory part was not.
+> A 6.18 kernel bug returned stale data on cached NVMe reads on the Pi. See
+> [`2026-12-26-nvme-sgl-stale-reads.md`](../postmortems/2026-12-26-nvme-sgl-stale-reads.md).
+>
 > Practical consequence: treat a checksum error as "this block is really
 > corrupt", and treat several in a short window as a host incident.
 

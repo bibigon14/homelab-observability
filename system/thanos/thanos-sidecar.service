@@ -4,8 +4,8 @@ After=prometheus.service
 Requires=prometheus.service
 
 [Service]
-# Live-query only since 2026-12-15: no --objstore.config-file. The Pi 5
-# corrupts blocks in memory, so R2 uploads moved to replica b on OCI
+# Live-query only since 2026-12-15: no --objstore.config-file. R2
+# uploads moved to replica b on OCI, see docs/decisions/2026-12-15-*
 # (system/prometheus-oci/thanos-sidecar.service). Prometheus here must NOT
 # run with --storage.tsdb.delay-compact-file.path, or local compaction
 # stops once nothing updates thanos.shipper.json.

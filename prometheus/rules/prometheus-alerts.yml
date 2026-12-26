@@ -2,20 +2,25 @@ groups:
   - name: prometheus-meta
     rules:
       - alert: PrometheusCheckpointFailing
-        expr: increase(prometheus_tsdb_checkpoint_creations_failed_total[1h]) > 0
+        # Checkpoints run every 2h. A 3h window keeps the alert firing while
+        # they fail instead of resolving and re-firing between attempts.
+        expr: increase(prometheus_tsdb_checkpoint_creations_failed_total[3h]) > 0
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Prometheus WAL checkpoint creation failing"
           description: |
-            Checkpoint creation failed {{ $value }} times in the last hour
-            (checksum mismatch / non-zero byte in padded page, upstream
-            prometheus/prometheus#16074, and on the Pi also in-memory
-            corruption). While it fails the WAL is never truncated and grows;
-            a restart replays it and drops every segment after the corrupt
-            one. Replica b on OCI covers that window.
-          runbook_url: "https://github.com/bibigon14/homelab-observability/tree/main/system/prometheus-daily-restart"
+            {{ $value | printf "%.0f" }} failed checkpoint(s) in the last 3h.
+            Treat this as wrong data on the host, not as a Prometheus bug.
+            On the Pi, check first that the NVMe workaround is active:
+            cat /sys/module/nvme/parameters/sgl_threshold must print 0.
+            Then find the failing segment:
+            journalctl -u prometheus | grep "compaction failed".
+            A different segment each time means bad reads, the same one
+            means bad data on disk. Do not restart Prometheus to clear it:
+            replay drops every segment after the corrupt one.
+          runbook_url: "https://github.com/bibigon14/homelab-observability/blob/main/docs/postmortems/2026-12-26-nvme-sgl-stale-reads.md"
 
       - alert: PrometheusWALGrowthHigh
         expr: prometheus_tsdb_wal_storage_size_bytes > 5 * 1024 * 1024 * 1024
