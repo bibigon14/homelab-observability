@@ -6,7 +6,7 @@ Requires=prometheus.service
 
 [Service]
 # Uploads to R2 again since 2026-12-15, now as the primary writer: the Pi
-# corrupts blocks in memory, so long-term storage moved to this replica.
+# produced corrupt blocks, see docs/decisions/2026-12-15-*.
 # Only level-1 blocks are shipped (no --shipper.upload-compacted): in
 # 2026-11 that flag pushed locally compacted level-2 blocks days late and
 # made the compactor rebuild history across two lineages.

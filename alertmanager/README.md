@@ -25,10 +25,14 @@ this config has no credentials.
 
 Muted alerts (routed to `null` receiver):
 
-- `PrometheusCheckpointFailing` - upstream bug
-  prometheus/prometheus#16074 recurred every ~2h under 2.53.3.
-  Muted 2026-09-06 pending Prometheus 3.14 upgrade evaluation.
-  Metric stays visible in Grafana for trend tracking.
+- anything with `slo="probe_external"` - USGS availability. We own the
+  probe, not the API. Visible in Grafana, not paged.
+
+`PrometheusCheckpointFailing` was muted from 2026-09-06 to 2026-12-26 as a
+known upstream bug. It was the most direct signal of the host-wide NVMe
+read corruption, and 60 failures in a row went unreported. Do not mute it
+again. See
+[`2026-12-26-nvme-sgl-stale-reads.md`](../docs/postmortems/2026-12-26-nvme-sgl-stale-reads.md).
 
 ## Install (fresh box)
 
@@ -73,3 +77,4 @@ Muted alerts (routed to `null` receiver):
 - 2026-09-06: unit + config vendored into git after being
   discovered as another Pi-only artifact
 - 2026-09-06: upgraded 0.27.0 -> 0.34.0
+- 2026-12-26: `PrometheusCheckpointFailing` unmuted

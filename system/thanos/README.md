@@ -97,7 +97,10 @@ to start. See `../../prometheus/README.md` for details.
 - 2026-06-24: initial install, Thanos 0.41.0
 - 2026-09-06: upgraded 0.41 -> 0.42.4. Required Prometheus
   `delay-compact-file.path` switch from relative to absolute.
-- 2026-12-15: R2 writes moved to OCI (the Pi corrupts data in memory).
+- 2026-12-15: R2 writes moved to OCI (the Pi was
+  thought to corrupt data in memory; on 2026-12-26 this was traced to a
+  kernel NVMe bug, see
+  `../../docs/postmortems/2026-12-26-nvme-sgl-stale-reads.md`).
   Pi sidecar is live-query only, Pi compactor disabled, Pi Prometheus no
   longer uses `delay-compact-file`. See
   `../../docs/decisions/2026-12-15-r2-writer-moved-to-oci.md`.

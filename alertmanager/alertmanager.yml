@@ -17,14 +17,6 @@ route:
       receiver: "null"
       continue: false
 
-    # Mute known upstream bug (prometheus/prometheus#16074).
-    # Daily restart handles it; metric stays visible in Grafana.
-    # Revisit after Prometheus upgrade attempt.
-    - matchers:
-        - alertname="PrometheusCheckpointFailing"
-      receiver: "null"
-      continue: false
-
     - match:
         severity: critical
       group_wait: 0s

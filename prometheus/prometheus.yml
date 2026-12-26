@@ -149,7 +149,7 @@ scrape_configs:
       - targets: ['localhost:19193']
 
   - job_name: 'thanos-compact'
-    # Compactor runs on OCI since 2026-12-15 (Pi corrupts blocks in memory).
+    # Compactor runs on OCI since 2026-12-15 (see the ADR of that date).
     static_configs:
       - targets: ['10.0.0.4:19194']
 

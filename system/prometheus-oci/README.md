@@ -6,6 +6,11 @@ homelab (replica A). Runs on the same OCI Ampere A1 VM that hosts
 
 ## Why this exists
 
+> **Corrected 2026-12-26.** The WAL corruption on the Pi came from a
+> kernel NVMe bug, not from #16074. See
+> [`2026-12-26-nvme-sgl-stale-reads.md`](../../docs/postmortems/2026-12-26-nvme-sgl-stale-reads.md).
+> The pair still covers restarts and host outages.
+
 Upstream bug [prometheus/prometheus#16074](https://github.com/prometheus/prometheus/issues/16074)
 corrupts a WAL segment during the 2h checkpoint cycle. Any restart
 after that (needed to reclaim WAL disk) truncates every segment newer

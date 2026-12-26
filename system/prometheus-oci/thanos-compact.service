@@ -7,8 +7,8 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-# Moved here from the Pi on 2026-12-15: the Pi 5 corrupts data in memory
-# (see docs/postmortems/2026-11-21-thanos-silent-block-corruption.md), and
+# Moved here from the Pi on 2026-12-15: the Pi produced corrupt blocks
+# (kernel bug, see docs/postmortems/2026-12-26-nvme-sgl-stale-reads.md), and
 # the compactor rewrites every block it touches. Exactly ONE compactor may
 # run against the bucket - the Pi unit must stay disabled.
 #

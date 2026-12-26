@@ -1,5 +1,12 @@
 # prometheus-daily-restart
 
+> **Disabled on the Pi since 2026-11-26. Do not re-enable it there.** The
+> WAL corruption this timer worked around was not prometheus#16074 on this
+> host. It came from a 6.18 kernel bug that returned stale data on cached
+> NVMe reads, fixed by `nvme.sgl_threshold=0` on 2026-12-26. See
+> [`2026-12-26-nvme-sgl-stale-reads.md`](../../docs/postmortems/2026-12-26-nvme-sgl-stale-reads.md).
+> The text below is history.
+
 Systemd timer that restarts Prometheus daily at 04:00 PDT
 (with 15-minute randomized delay) to work around upstream
 WAL checkpoint corruption bug.
