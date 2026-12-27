@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Overnight hardware test for the Raspberry Pi 5 (homebridge).
 #
-# Why: the Pi corrupts data that passes through it (Thanos blocks, sidecar
-# uploads, Prometheus WAL - including a WAL repair that rewrote records it
-# had just read cleanly). See
-# docs/postmortems/2026-11-21-thanos-silent-block-corruption.md.
+# Why: written in December 2026 to find out whether faulty hardware was
+# corrupting Thanos blocks and the Prometheus WAL. It was not: the cause was
+# a kernel NVMe bug, see
+# docs/postmortems/2026-12-26-nvme-sgl-stale-reads.md. Kept as a general
+# RAM / NVMe / zram check. For wrong data on cached reads, run the read test
+# from that postmortem first: it takes minutes, not hours.
 #
 # Phases:
 #   1. RAM      - stressapptest with zram swap OFF, as much RAM as is free
@@ -13,8 +15,14 @@
 #                 are compressed into zram and back
 #
 # Prometheus and Thanos (query/store/sidecar) are stopped for the run and
-# restored on exit, whatever happens. k3s keeps running (Pi-hole DNS).
-# Replica b on OCI carries live data and R2 writes meanwhile.
+# restored on exit, whatever happens. With STOP_K3S=1 k3s is stopped too,
+# which frees ~4.5G more RAM for phase 1 but takes Pi-hole DNS down: point
+# the router at another resolver first. Replica b on OCI carries live data
+# and R2 writes meanwhile.
+#
+# Swap units are masked (--runtime) during phase 1: on 2026-12-20 a plain
+# stop of dev-zram0.swap was undone within a minute by rpi-swap, so the
+# "zram off" phase ran with zram on. Phase 1 aborts if any swap is active.
 #
 # Run detached so an ssh drop does not kill it:
 #   sudo systemd-run --unit=pi-hwtest --collect bash /usr/local/sbin/pi-hwtest.sh
@@ -28,8 +36,14 @@ FIO_LOOPS=${FIO_LOOPS:-16}
 FIO_SIZE=${FIO_SIZE:-32G}
 DIR=/var/lib/hwtest
 LOG=/var/log/pi-hwtest-$(date +%F).log
+STOP_K3S=${STOP_K3S:-0}
+RAM_MB=${RAM_MB:-}             # override phase 1 size; default: available - 600
 SERVICES_STOP="thanos-query thanos-store thanos-sidecar prometheus"
 SERVICES_START="prometheus thanos-sidecar thanos-store thanos-query"
+if [ "$STOP_K3S" = 1 ]; then
+    SERVICES_STOP="$SERVICES_STOP k3s"
+    SERVICES_START="k3s $SERVICES_START"
+fi
 
 exec > >(tee -a "$LOG") 2>&1
 log() { echo "$(date '+%F %T') $*"; }
@@ -46,7 +60,10 @@ MON=""
 
 restore() {
     log "restore: starting swap units: ${SWAPS:-none}"
-    for u in $SWAPS; do systemctl start "$u" || log "WARN: could not start $u"; done
+    for u in $SWAPS; do
+        systemctl unmask --runtime "$u" 2>/dev/null
+        systemctl start "$u" || log "WARN: could not start $u"
+    done
     log "restore: starting $SERVICES_START"
     systemctl start $SERVICES_START || log "WARN: service start failed"
     [ -n "$MON" ] && kill "$MON" 2>/dev/null
@@ -73,20 +90,34 @@ log "stopping: $SERVICES_STOP"
 systemctl stop $SERVICES_STOP
 
 # ---- phase 1: RAM, zram off ----
-for u in $SWAPS; do systemctl stop "$u"; done
-log "swap after stop: $(swapon --show --noheadings | wc -l) devices"
-M=$(( $(avail_mb) - 600 ))
-log "phase 1: stressapptest -M $M -s $RAM_SECS -W (zram off)"
-OUT=$(mktemp)
-stressapptest -M "$M" -s "$RAM_SECS" -W > "$OUT" 2>&1; RC=$?
-grep -E "Status:|error|Error|miscompare" "$OUT" | tail -20
-if [ $RC -eq 0 ] && grep -q "Status: PASS" "$OUT"; then
-    result "ram_zram_off=PASS (${M}MB, ${RAM_SECS}s)"
-else
-    result "ram_zram_off=FAIL rc=$RC (see $LOG)"
-    cp "$OUT" "$LOG.stressapptest-phase1"
+for u in $SWAPS; do systemctl mask --runtime "$u"; systemctl stop "$u"; done
+swapoff -a
+sync; echo 3 > /proc/sys/vm/drop_caches
+log "settling 30s after stops"
+sleep 30
+NSWAP=$(swapon --show --noheadings | wc -l)
+log "swap devices active: $NSWAP"
+M=${RAM_MB:-$(( $(avail_mb) - 600 ))}
+[ "$M" -lt 3000 ] && log "WARN: phase 1 covers only ${M}MB of $(free -m | awk '/Mem/ {print $2}')MB"
+if [ "$NSWAP" -ne 0 ]; then
+    result "ram_zram_off=SKIPPED (swap still active)"
+    M=0
 fi
-rm -f "$OUT"
+log "phase 1: stressapptest -M $M -s $RAM_SECS -W (zram off)"
+if [ "$M" -gt 0 ]; then
+    OUT=$(mktemp)
+    stressapptest -M "$M" -s "$RAM_SECS" -W > "$OUT" 2>&1; RC=$?
+    grep -E "Status:|error|Error|miscompare" "$OUT" | tail -20
+    if [ "$(swapon --show --noheadings | wc -l)" -ne 0 ]; then
+        result "ram_zram_off=INVALID (swap came back during the run)"
+    elif [ $RC -eq 0 ] && grep -q "Status: PASS" "$OUT"; then
+        result "ram_zram_off=PASS (${M}MB, ${RAM_SECS}s)"
+    else
+        result "ram_zram_off=FAIL rc=$RC (see $LOG)"
+        cp "$OUT" "$LOG.stressapptest-phase1"
+    fi
+    rm -f "$OUT"
+fi
 
 # ---- phase 2: NVMe write path ----
 mkdir -p "$DIR"
@@ -111,7 +142,8 @@ else
 fi
 
 # ---- phase 3: zram under pressure ----
-for u in $SWAPS; do systemctl start "$u"; done
+for u in $SWAPS; do systemctl unmask --runtime "$u"; systemctl start "$u"; done
+sleep 10
 log "swap after start: $(swapon --show --noheadings | tr '\n' ' ')"
 M=$(( $(avail_mb) + 1024 ))
 log "phase 3: stressapptest -M $M -s $ZRAM_SECS -W (zram on, ~1G overcommit)"

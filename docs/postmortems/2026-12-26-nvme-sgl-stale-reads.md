@@ -198,7 +198,8 @@ side of that trade.
   needs the old WAL segments.
 - [x] Reword alerts and READMEs that still blame Pi memory or #16074. Done in
   #15, except the unused rule copy in `alerting/`.
-- [ ] Decide whether `scripts/pi-hwtest.sh` is still needed.
+- [x] Decide whether `scripts/pi-hwtest.sh` is still needed. Kept as a
+  general hardware check, header corrected.
 
 ## Lessons
 
