@@ -185,8 +185,9 @@ side of that trade.
 
 ## Action items
 
-- [ ] 2026-12-27: confirm checkpoints succeed on the 16K kernel
-  (`prometheus_tsdb_checkpoint_creations_failed_total` stays 0).
+- [x] 2026-12-27: confirm checkpoints succeed on the 16K kernel. 18 hours
+  after the reboot: 5 of 5 succeeded, WAL at 299M, no `compaction failed`
+  in the log. Before the workaround: 0 of 60, WAL at 7.1G.
 - [ ] Upgrade the kernel once there is a release newer than 6.18.65 or
   #7861 is resolved. The upstream fix
   ([PR #7500](https://github.com/raspberrypi/linux/pull/7500)) was merged
@@ -195,7 +196,8 @@ side of that trade.
   run the read test. Remove the workaround only if it is clean.
 - [ ] Delete `*.old-20261225` and `*.old-20260916` after that test. It
   needs the old WAL segments.
-- [ ] Reword alerts and READMEs that still blame Pi memory or #16074.
+- [x] Reword alerts and READMEs that still blame Pi memory or #16074. Done in
+  #15, except the unused rule copy in `alerting/`.
 - [ ] Decide whether `scripts/pi-hwtest.sh` is still needed.
 
 ## Lessons
